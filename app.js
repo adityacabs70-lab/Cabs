@@ -2307,7 +2307,9 @@ function initPool() {
     const btn = e.target.closest("[data-join]");
     if (!btn) return;
     const p = poolPosts.find(x => x.id === btn.dataset.join);
-    if (p) window.open(waUrl(joinMessage(p)), "_blank", "noopener");
+    if (!p) return;
+    (window.dataLayer = window.dataLayer || []).push({ event: "whatsapp_lead" });
+    window.open(waUrl(joinMessage(p)), "_blank", "noopener");
   });
 
   $("#poolform").addEventListener("submit", e => {

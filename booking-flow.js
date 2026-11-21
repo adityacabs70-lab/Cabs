@@ -928,6 +928,10 @@
     ST.saveBooking(booking);
     ST.syncBookingToServer(booking);
 
+    // Google Ads "Booking Form Lead" conversion (GTM Custom Event trigger).
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({ event: "booking_lead", transaction_id: booking.id, value: total, currency: "INR", trip_type: type, payment_mode: mode });
+
     const msg = bookingWhatsAppMessage(booking);
     const confirmCard = $("#bfConfirmCard"), summaryCard = $("#bfSummaryCard");
     if (summaryCard) summaryCard.hidden = true;
