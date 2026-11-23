@@ -932,6 +932,12 @@
     window.dataLayer = window.dataLayer || [];
     window.dataLayer.push({ event: "booking_lead", transaction_id: booking.id, value: total, currency: "INR", trip_type: type, payment_mode: mode });
 
+    const conversion = ST.ADS_TRACKING.bookingConversion;
+    if (conversion && typeof window.gtag === "function") {
+      window.gtag("config", conversion.split("/")[0]);
+      window.gtag("event", "conversion", { send_to: conversion, transaction_id: booking.id });
+    }
+
     const msg = bookingWhatsAppMessage(booking);
     const confirmCard = $("#bfConfirmCard"), summaryCard = $("#bfSummaryCard");
     if (summaryCard) summaryCard.hidden = true;

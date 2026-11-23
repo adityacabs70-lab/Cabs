@@ -48,6 +48,14 @@ module.exports = async (req, res) => {
           config.brand.whatsapp = w || '918605953737';
         }
       }
+      if (config.tracking !== undefined) {
+        const rawConversion = config.tracking?.bookingConversion;
+        const conversion = typeof rawConversion === 'string' ? rawConversion.trim() : null;
+        if (conversion === null || conversion.length > 150 || (conversion && !/^AW-[0-9]+\/[A-Za-z0-9_-]+$/.test(conversion))) {
+          return res.status(400).json({ success: false, error: 'Enter the Google Ads send_to value in AW-123456789/ConversionLabel format, or leave it blank.' });
+        }
+        config.tracking = { bookingConversion: conversion };
+      }
       config.updatedAt = new Date().toISOString();
       config.updatedBy = admin.email;
       await setDoc('config/site', config);

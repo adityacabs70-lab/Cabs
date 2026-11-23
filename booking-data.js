@@ -455,7 +455,13 @@
   }
 
   // Apply admin-edited config over the built-in defaults.
+  const ADS_TRACKING = { bookingConversion: "AW-18535858911/EWSECNSZor0dEN-Fy4ZF" };
+
   function applyConfig(cfg) {
+    const conversion = cfg?.tracking?.bookingConversion;
+    if (typeof conversion === "string" && (conversion === "" || /^AW-[0-9]+\/[A-Za-z0-9_-]+$/.test(conversion))) {
+      ADS_TRACKING.bookingConversion = conversion;
+    }
     if (!cfg || typeof cfg !== "object") return;
     if (cfg.brand && typeof cfg.brand === "object") {
       Object.assign(CONFIG, cfg.brand);
@@ -520,6 +526,6 @@
     formatDate, formatTime, dateTimeDisplay,
     readFlow, writeFlow, updateFlow, loadFlow, buildUrl,
     readProfile, saveProfile, saveBooking, syncBookingToServer, newBookingId,
-    ready
+    ADS_TRACKING, ready
   };
 })();

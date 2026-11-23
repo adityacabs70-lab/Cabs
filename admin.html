@@ -311,6 +311,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <div class="field"><label>WhatsApp number (digits only, with 91)</label><input class="inp" data-path="brand.whatsapp" placeholder="918605953737"></div>
       </div>
       <div class="card">
+        <h3>Google Ads tracking</h3>
+        <p class="hint" id="admAdsHint">Paste the send_to value from your Google Ads booking conversion snippet. Clear this field to turn off this conversion.</p>
+        <div class="field"><label for="admBookingConversion">Booking conversion ID and label</label><input class="inp" id="admBookingConversion" data-path="tracking.bookingConversion" aria-describedby="admAdsHint" placeholder="AW-123456789/ConversionLabel" maxlength="150"></div>
+      </div>
+      <div class="card">
         <h3>Site images</h3>
         <p class="hint">Change your logo, homepage photos and tab icon. Paste a <b>direct image link</b> (ends in <code>.jpg</code>, <code>.png</code> or <code>.webp</code>). The preview updates as you type.</p>
         <div id="admSiteImages"></div>
@@ -362,6 +367,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       round: { estKm: ST.ROUND_EST_KM, cars: clone(ST.ROUND_CARS), order: ST.ROUND_ORDER.slice() },
       local: { packages: clone(ST.LOCAL_PACKAGES), cls: clone(ST.LOCAL_CLS) },
       share: { routes: clone(ST.SHARE_ROUTES), maxSeats: ST.SHARE_MAX_SEATS },
+      tracking: clone(ST.ADS_TRACKING),
       images: clone(ST.SITE_IMAGES || {})
     };
     C.routes.forEach(function (r) {
@@ -390,6 +396,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   }
 
   function renderAll() {
+    $("#admBookingConversion").value = C.tracking.bookingConversion;
     renderBrand(); renderSiteImages(); renderCities(); renderRoutes(); renderCars(); renderRound(); renderLocal(); renderShare();
   }
 
