@@ -3,7 +3,8 @@
 //       and optionally forwards to a webhook.
 // GET:  returns the signed-in account's bookings.
 const { getSession } = require('./_lib/session');
-const { addDoc, runQuery } = require('./_lib/firestore');
+const { addDoc, getDoc, runQuery } = require('./_lib/firestore');
+const { createHash, randomUUID } = require('crypto');
 
 async function parseBody(req) {
   if (req.body) {
@@ -53,13 +54,40 @@ module.exports = async (req, res) => {
         return res.status(400).json({ success: false, error: 'Missing required booking fields (from, to, phone)' });
       }
 
-      const bookingId = data.id || `SR-${Math.floor(10000 + Math.random() * 90000)}`;
       const phone10 = cleanPhone(data.phone);
+      if (!session || cleanPhone(session.phone) !== phone10) {
+        return res.status(401).json({ success: false, error: 'Please verify your mobile number again before booking.' });
+      }
+      if (!['cash', 'advance', 'full'].includes(data.paymentMode)) {
+        return res.status(400).json({ success: false, error: 'Invalid payment mode.' });
+      }
+      if (data.paymentMode !== 'cash') {
+        if (!data.cashfreeOrderId || !process.env.CASHFREE_APP_ID || !process.env.CASHFREE_SECRET_KEY) {
+          return res.status(400).json({ success: false, error: 'A verified online payment is required.' });
+        }
+        const baseUrl = (process.env.CASHFREE_ENV || '').toLowerCase() === 'sandbox'
+          ? 'https://sandbox.cashfree.com/pg' : 'https://api.cashfree.com/pg';
+        const paymentRes = await fetch(`${baseUrl}/orders/${encodeURIComponent(data.cashfreeOrderId)}`, {
+          headers: { 'x-client-id': process.env.CASHFREE_APP_ID, 'x-client-secret': process.env.CASHFREE_SECRET_KEY,
+            'x-api-version': process.env.CASHFREE_API_VERSION || '2023-08-01' }
+        });
+        const order = await paymentRes.json();
+        const amountDue = data.paymentMode === 'full' ? Number(data.totalFare) : Math.min(500, Number(data.totalFare));
+        if (!paymentRes.ok || order.order_status !== 'PAID' || order.order_currency !== 'INR' ||
+            cleanPhone(order.customer_details?.customer_phone) !== phone10 ||
+            !Number.isFinite(amountDue) || amountDue <= 0 || Number(order.order_amount) < amountDue) {
+          return res.status(409).json({ success: false, error: 'Payment is not confirmed for this passenger and fare.' });
+        }
+        data.paymentStatus = 'Paid online (Cashfree verified)';
+      }
       const userId = (session && session.uid) ? session.uid : ('phone_' + phone10);
+      // Retried requests and repeated submissions of one payment share a single booking.
+      const requestKey = data.paymentMode === 'cash' ? (data.id || randomUUID()) : data.cashfreeOrderId;
+      const bookingId = 'SR-' + createHash('sha256').update(userId + ':' + requestKey).digest('hex').slice(0, 24);
 
       const bookingRecord = {
         id: bookingId,
-        createdAt: data.createdAt || new Date().toISOString(),
+        createdAt: new Date().toISOString(),
         from: data.from,
         to: data.to,
         date: data.date || '',
@@ -91,11 +119,18 @@ module.exports = async (req, res) => {
         accountType: (session && session.uid) ? 'phone' : 'guest'
       };
 
-      // Persist to Firestore (best-effort; a booking still succeeds if the DB is down)
+      // Confirmation requires durable storage; failed writes must not count as conversions.
       try {
-        await addDoc('bookings', bookingRecord);
+        await addDoc('bookings', bookingRecord, bookingId);
       } catch (dbErr) {
+        if (dbErr.status === 409) {
+          const existing = await getDoc('bookings/' + bookingId);
+          if (existing && existing.userId === userId && existing.status === 'confirmed') {
+            return res.status(200).json({ success: true, bookingId, booking: existing });
+          }
+        }
         console.error('bookings: firestore write failed:', dbErr.message);
+        return res.status(503).json({ success: false, error: 'Could not save your booking. Please contact dispatch.' });
       }
 
       // Optional Google Sheets / Webhook sync

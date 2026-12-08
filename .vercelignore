@@ -5,3 +5,4 @@ replace.js
 README.txt
 .gitignore
 .vercel
+tracking.test.cjs
