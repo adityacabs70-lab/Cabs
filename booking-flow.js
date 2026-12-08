@@ -436,7 +436,7 @@
   /* =========================================================================
      STEP 2 - /book  (Passenger + WhatsApp OTP)
      ====================================================================== */
-  function initBook() {
+  async function initBook() {
     const profile = ST.readProfile();
     const fareInfo = ST.computeFare(flow);
     const type = flow.type || "oneway";
@@ -517,8 +517,15 @@
 
     // If already verified this session, reflect it
     if (flow.otpVerified && flow.phone && cleanPhone(flow.phone) === cleanPhone(phoneIn && phoneIn.value)) {
-      otpState.verified = true;
-      showVerified(cleanPhone(flow.phone));
+      try {
+        const session = await fetch('/api/me').then(res => res.json());
+        if (session.authenticated && cleanPhone(session.user?.phone) === cleanPhone(flow.phone)) {
+          otpState.verified = true;
+          showVerified(cleanPhone(flow.phone));
+        } else {
+          ST.updateFlow({ otpVerified: false });
+        }
+      } catch (e) { ST.updateFlow({ otpVerified: false }); }
     }
   }
 
@@ -785,7 +792,7 @@
     clearError(err);
 
     if (mode === "cash") {
-      finalizeBooking("cash", null, false);
+      await finalizeBooking("cash", null, false);
       return;
     }
 
@@ -863,7 +870,12 @@
           cfOrderId: order.cfOrderId
         };
 
-        finalizeBooking(mode, paymentResponse, verified);
+        if (!verified) {
+          if (btn) { btn.disabled = false; btn.style.opacity = ""; }
+          showError(err, "Payment has not been verified. Contact dispatch with order " + order.orderId + " before paying again.");
+          return;
+        }
+        await finalizeBooking(mode, paymentResponse, verified);
       }).catch((chkErr) => {
         console.error("Cashfree checkout error:", chkErr);
         if (btn) { btn.disabled = false; btn.style.opacity = ""; }
@@ -876,7 +888,12 @@
     }
   }
 
-  function finalizeBooking(mode, payResponse, verified) {
+  let confirmingBooking = false;
+  let bookingConfirmed = false;
+  let bookingRequestId = null;
+  async function finalizeBooking(mode, payResponse, verified) {
+    if (confirmingBooking || bookingConfirmed || (mode !== "cash" && !verified)) return;
+    confirmingBooking = true;
     const fare = ST.computeFare(flow);
     const type = flow.type || "oneway";
     const { total, advance, balance } = bookAmounts(mode);
@@ -892,7 +909,7 @@
     const oId = payResponse ? (payResponse.cashfreeOrderId || payResponse.orderId || payResponse.razorpay_order_id || null) : null;
 
     const booking = {
-      id: ST.newBookingId(),
+      id: bookingRequestId || (bookingRequestId = ST.newBookingId()),
       createdAt: new Date().toISOString(),
       type: type,
       from: bFrom,
@@ -925,18 +942,30 @@
       status: "confirmed"
     };
 
+    try {
+      Object.assign(booking, await ST.syncBookingToServer(booking));
+    } catch (error) {
+      confirmingBooking = false;
+      if (error.status === 401) {
+        ST.updateFlow({ otpVerified: false });
+        window.location.href = ST.buildUrl('book', ST.loadFlow());
+        return;
+      }
+      document.querySelectorAll("#btnPayAdvanceRzp, #btnPayFullRzp, #btnPayCashCab").forEach((button) => {
+        button.disabled = false; button.style.opacity = "";
+      });
+      showError($("#bfPayError"), error.message + (mode !== "cash" ? " Payment may have succeeded; contact dispatch with order " + oId + " before paying again." : ""));
+      return;
+    }
+    bookingConfirmed = true;
+    confirmingBooking = false;
     ST.saveBooking(booking);
-    ST.syncBookingToServer(booking);
 
     // Google Ads "Booking Form Lead" conversion (GTM Custom Event trigger).
     window.dataLayer = window.dataLayer || [];
     window.dataLayer.push({ event: "booking_lead", transaction_id: booking.id, value: total, currency: "INR", trip_type: type, payment_mode: mode });
 
-    const conversion = ST.ADS_TRACKING.bookingConversion;
-    if (conversion && typeof window.gtag === "function") {
-      window.gtag("config", conversion.split("/")[0]);
-      window.gtag("event", "conversion", { send_to: conversion, transaction_id: booking.id });
-    }
+    // GTM sends this event to Ads and GA4. Do not also fire a direct Ads conversion.
 
     const msg = bookingWhatsAppMessage(booking);
     const confirmCard = $("#bfConfirmCard"), summaryCard = $("#bfSummaryCard");

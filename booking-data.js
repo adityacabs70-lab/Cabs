@@ -369,18 +369,23 @@
     });
   }
 
-  function syncBookingToServer(b) {
-    try {
-      fetch("/api/bookings", {
+  async function syncBookingToServer(b) {
+      const res = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(b)
-      }).catch(() => {});
-    } catch (e) {}
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.bookingId || data.booking?.status !== "confirmed") {
+        const error = new Error(data.error || "Could not confirm your booking. Please contact dispatch.");
+        error.status = res.status;
+        throw error;
+      }
+      return data.booking;
   }
 
   function newBookingId() {
-    return `SR-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    return `SR-${crypto.randomUUID()}`;
   }
 
   // City centres for biasing map search (Photon) towards the right city.
@@ -455,7 +460,7 @@
   }
 
   // Apply admin-edited config over the built-in defaults.
-  const ADS_TRACKING = { bookingConversion: "AW-18535858911/EWSECNSZor0dEN-Fy4ZF" };
+  const ADS_TRACKING = { bookingConversion: "AW-18620913652/BsAqCKbb0ccdEPSvkq9F" };
 
   function applyConfig(cfg) {
     const conversion = cfg?.tracking?.bookingConversion;
