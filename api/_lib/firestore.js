@@ -95,14 +95,19 @@ async function getDoc(path) {
   return Object.assign({ id: idOf(d.name) }, fromFields(d.fields || {}));
 }
 
-async function addDoc(collectionName, data) {
+async function addDoc(collectionName, data, documentId) {
   const t = await token();
-  const r = await fetch(`${base()}/${collectionName}`, {
+  const suffix = documentId ? '?documentId=' + encodeURIComponent(documentId) : '';
+  const r = await fetch(`${base()}/${collectionName}${suffix}`, {
     method: "POST",
     headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
     body: JSON.stringify({ fields: toFields(data) })
   });
-  if (!r.ok) throw new Error("addDoc " + r.status + " " + (await r.text()));
+  if (!r.ok) {
+    const error = new Error("addDoc " + r.status + " " + (await r.text()));
+    error.status = r.status;
+    throw error;
+  }
   const d = await r.json();
   return Object.assign({ id: idOf(d.name) }, fromFields(d.fields || {}));
 }
